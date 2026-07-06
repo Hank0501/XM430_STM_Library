@@ -12,11 +12,11 @@
 - A complete process of transmitting and receiving is
   1. The packet is transmitting through the USART.
   2. Wait for the status packet.
-  3. If waiting for longer than 1 sec, the servo state turns to be 0xFF.
+  3. If waiting for longer than 1 sec, the servo state turns into 0xFF.
   4. If the receiving is success, then check the CRC of the packet.
   5. If the CRC packet isn't correct, jump to step 1.(resent the data), or the whole process is done here.
 
-## Undone List
+## Todo List
 
 - the non-blocking version. Not pratical
 - Servo state should be classified as :

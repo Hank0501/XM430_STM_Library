@@ -14,6 +14,7 @@
 #define DXL_POS_RESOLUTION 0.0878906f // to deg, 360/4096
 #define DXL_CUR_RESOLUTION 2.69f      // to mA
 #define DXL_VEL_RESOLUTION 0.229f     // to rpm
+#define DXL_PWM_RESOLUTION 0.113f     // to % (percentage)
 
 // XM4340 control table
 #define GoalPosition_ADDR_LB 0x74
@@ -64,6 +65,18 @@
 #define VelocityLimit_ADDR_HB 0x00
 #define VelocityLimit_ByteSize 4
 
+#define GoalPWM_ADDR_LB 0x64
+#define GoalPWM_ADDR_HB 0x00
+#define GoalPWM_ByteSize 2
+
+#define PWMLimit_ADDR_LB 0x24
+#define PWMLimit_ADDR_HB 0x00
+#define PWMLimit_ByteSize 2
+
+#define PresentPWM_ADDR_LB 0x7C
+#define PresentPWM_ADDR_HB 0x00
+#define PresentPWM_ByteSize 2
+
 #define BaudRate_ADDR_LB 0x08
 #define BaudRate_ADDR_HB 0x00
 #define BaudRate_ByteSize 1
@@ -108,5 +121,9 @@
 #define PositionPGain_ADDR_LB 0x54
 #define PositionPGain_ADDR_HB 0x00
 #define PositionPGain_ByteSize 2
+
+#define PositionDGain_ADDR_LB 0x50
+#define PositionDGain_ADDR_HB 0x00
+#define PositionDGain_ByteSize 2
 
 #endif

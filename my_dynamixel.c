@@ -157,6 +157,112 @@ void servo_FactoryReset(volatile ServoXM4340 *servo, uint8_t packetID, uint8_t r
 
 /*=================================================================================================*/
 /*=================================================================================================*/
+/*==================================== Function to Ping Servo  ====================================*/
+/*=================================================================================================*/
+/*=================================================================================================*/
+
+bool servo_BroadcastSinglePing(volatile ServoXM4340 *servo)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[1] = {0};
+    params_arr[0] = 0;
+
+    // RxBuffer clear
+    clear_RX_buffer();
+    // DXL_RxBuffer ready
+    HAL_UART_Receive_DMA(servo->huart, DXL_RxBuffer, SIZE_STATUS_PACKET + 3);
+
+    // TX turn on
+    HAL_GPIO_WritePin(servo->ctrlPort, servo->ctrlPin, GPIO_PIN_SET);
+
+    sendServoCommand(servo->huart, ID_broadcast, INSTRUCTION_PING, 0, params_arr);
+
+    while (!TxFinished)
+    {
+        // wait until transmitting finished;
+    };
+
+    // RX turn on
+    HAL_GPIO_WritePin(servo->ctrlPort, servo->ctrlPin, GPIO_PIN_RESET);
+
+    // getServoResponse(servo, SIZE_STATUS_PACKET, 10);
+
+    RxFinished = false;
+
+    uint32_t tickstart = HAL_GetTick();
+
+    // loop until Receive confirmed
+    while (!RxFinished)
+    {
+        if ((HAL_GetTick() - tickstart) > 10)
+        {
+            // servo->state = SERVO_OFFLINE;
+            // servo->RX_err_ctr++;
+            HAL_UART_AbortReceive(servo->huart);
+            return false;
+        }
+    }
+
+    if (RxFinished)
+    {
+        // check header
+        if (DXL_RxBuffer[0] == 0xFF &&
+            DXL_RxBuffer[1] == 0xFF &&
+            DXL_RxBuffer[2] == 0xFD &&
+            DXL_RxBuffer[3] == 0x00)
+        {
+            uint8_t RxdPacketLen = ((uint16_t)DXL_RxBuffer[5] | (DXL_RxBuffer[6] << 8)) + 5;
+            uint16_t crc_val = updateCRC(0, DXL_RxBuffer, RxdPacketLen);
+            uint8_t crc_lower = (uint8_t)crc_val & 0x00ff;           // CRC low byte
+            uint8_t crc_higher = (uint8_t)(crc_val >> 8) & (0x00ff); // CRC high byte->
+            if (DXL_RxBuffer[RxdPacketLen] == crc_lower &&
+                DXL_RxBuffer[RxdPacketLen + 1] == crc_higher)
+            {
+                servo->ID = DXL_RxBuffer[4];
+                return true;
+            }
+        }
+    }
+}
+
+bool servo_SinglePing(volatile ServoXM4340 *servo)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[1] = {0};
+    params_arr[0] = 0;
+
+    // RxBuffer clear
+    clear_RX_buffer();
+    // DXL_RxBuffer ready
+    HAL_UART_Receive_DMA(servo->huart, DXL_RxBuffer, SIZE_STATUS_PACKET + 3);
+
+    // TX turn on
+    HAL_GPIO_WritePin(servo->ctrlPort, servo->ctrlPin, GPIO_PIN_SET);
+
+    sendServoCommand(servo->huart, servo->ID, INSTRUCTION_PING, 0, params_arr);
+
+    uint32_t tickstart = HAL_GetTick();
+    while (!TxFinished)
+    {
+        // wait until transmitting finished;
+        if ((HAL_GetTick() - tickstart) > 1500)
+        {
+            servo->state = SERVO_OFFLINE;
+            break; // break while
+        }
+    };
+
+    // RX turn on
+    HAL_GPIO_WritePin(servo->ctrlPort, servo->ctrlPin, GPIO_PIN_RESET);
+
+    getServoResponse(servo, SIZE_STATUS_PACKET + 3, 10);
+    if (servo->state == SERVO_ONLINE)
+        return true;
+    else
+        return false;
+}
+/*=================================================================================================*/
+/*=================================================================================================*/
 /*============================== Function to write single Servo parameter =========================*/
 /*=================================================================================================*/
 /*=================================================================================================*/
@@ -348,6 +454,20 @@ bool setServo_GoalVelocity(volatile ServoXM4340 *servo, float velocity, uint32_t
     return dualTransferServo(servo, INSTRUCTION_WRITE, SIZE_STATUS_PACKET, params_arr, sizeof(params_arr), timeout);
 }
 
+bool setServo_GoalPWM(volatile ServoXM4340 *servo, float percentage, uint32_t timeout)
+{
+
+    // parameters calculated and send the instruction
+    int16_t pwm = roundf(percentage / DXL_PWM_RESOLUTION);
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = GoalPWM_ADDR_LB;
+    params_arr[1] = GoalPWM_ADDR_HB;
+    params_arr[2] = (uint8_t)pwm & 0x00ff;
+    params_arr[3] = (uint8_t)(pwm >> 8) & (0x00ff);
+
+    return dualTransferServo(servo, INSTRUCTION_WRITE, SIZE_STATUS_PACKET, params_arr, sizeof(params_arr), timeout);
+}
+
 /**
  * @brief  Set the servo Current Limit parameter.
  * @param  servo ServoXM430 structure
@@ -358,7 +478,10 @@ bool setServo_GoalVelocity(volatile ServoXM4340 *servo, float velocity, uint32_t
 bool setServo_CurrentLimit(volatile ServoXM4340 *servo, float current, uint32_t timeout)
 {
     // parameters calculated and send the instruction
-    int16_t cur = roundf(current / DXL_CUR_RESOLUTION);
+    int16_t cur;
+    if (current >= 0.0f)
+        cur = roundf(current / DXL_CUR_RESOLUTION);
+
     uint8_t params_arr[4] = {0};
     params_arr[0] = CurrentLimit_ADDR_LB;
     params_arr[1] = CurrentLimit_ADDR_HB;
@@ -379,6 +502,22 @@ bool setServo_VelocityLimit(volatile ServoXM4340 *servo, float velocity, uint32_
     params_arr[3] = (uint8_t)(vel >> 8) & (0x000000ff);
     params_arr[4] = (uint8_t)(vel >> 16) & (0x000000ff);
     params_arr[5] = (uint8_t)(vel >> 24) & (0x000000ff);
+
+    return dualTransferServo(servo, INSTRUCTION_WRITE, SIZE_STATUS_PACKET, params_arr, sizeof(params_arr), timeout);
+}
+
+bool setServo_PWMLimit(volatile ServoXM4340 *servo, float percentage, uint32_t timeout)
+{
+    // parameters calculated and send the instruction
+    uint16_t pwm = 0;
+    if (percentage >= 0.0f)
+        pwm = roundf(percentage / DXL_PWM_RESOLUTION);
+
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = PWMLimit_ADDR_LB;
+    params_arr[1] = PWMLimit_ADDR_HB;
+    params_arr[2] = (uint8_t)pwm & 0x00ff;
+    params_arr[3] = (uint8_t)(pwm >> 8) & (0x00ff);
 
     return dualTransferServo(servo, INSTRUCTION_WRITE, SIZE_STATUS_PACKET, params_arr, sizeof(params_arr), timeout);
 }
@@ -489,6 +628,18 @@ bool setServo_Position_PGain(volatile ServoXM4340 *servo, uint16_t p_gain, uint3
     params_arr[1] = PositionPGain_ADDR_HB;
     params_arr[2] = (uint8_t)p_gain & 0x00ff;
     params_arr[3] = (uint8_t)(p_gain >> 8) & (0x00ff);
+
+    return dualTransferServo(servo, INSTRUCTION_WRITE, SIZE_STATUS_PACKET, params_arr, sizeof(params_arr), timeout);
+}
+
+bool setServo_Position_DGain(volatile ServoXM4340 *servo, uint16_t d_gain, uint32_t timeout)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = PositionDGain_ADDR_LB;
+    params_arr[1] = PositionDGain_ADDR_HB;
+    params_arr[2] = (uint8_t)d_gain & 0x00ff;
+    params_arr[3] = (uint8_t)(d_gain >> 8) & (0x00ff);
 
     return dualTransferServo(servo, INSTRUCTION_WRITE, SIZE_STATUS_PACKET, params_arr, sizeof(params_arr), timeout);
 }
@@ -609,8 +760,8 @@ bool getServo_PresentCurrent(volatile ServoXM4340 *servo, uint32_t timeout, floa
     {
         // record the current  of the servo
         int16_t pre_cur = 0;
-        pre_cur |= (int16_t)servo->Response.params[0];
-        pre_cur |= (int16_t)servo->Response.params[1] << 8;
+        pre_cur |= (uint16_t)servo->Response.params[0];
+        pre_cur |= (uint16_t)servo->Response.params[1] << 8;
 
         servo->PresentCurrent = pre_cur;
         *outCurrent = (float)pre_cur * DXL_CUR_RESOLUTION;
@@ -639,8 +790,8 @@ bool getServo_GoalCurrent(volatile ServoXM4340 *servo, uint32_t timeout)
     {
         // record the current  of the servo
         int16_t goal_cur = 0;
-        goal_cur |= (int16_t)servo->Response.params[0];
-        goal_cur |= (int16_t)servo->Response.params[1] << 8;
+        goal_cur |= (uint16_t)servo->Response.params[0];
+        goal_cur |= (uint16_t)servo->Response.params[1] << 8;
 
         servo->GoalCurrent = goal_cur;
         return true;
@@ -782,6 +933,73 @@ bool getServo_VelocityLimit(volatile ServoXM4340 *servo, uint32_t timeout)
         return false;
 }
 
+bool getServo_PresentPWM(volatile ServoXM4340 *servo, uint32_t timeout, float *outPWM)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = PresentPWM_ADDR_LB;
+    params_arr[1] = PresentPWM_ADDR_HB;
+    params_arr[2] = PresentPWM_ByteSize;
+    params_arr[3] = 0x00;
+
+    if (dualTransferServo(servo, INSTRUCTION_READ, SIZE_STATUS_PACKET + PresentPWM_ByteSize, params_arr, sizeof(params_arr), timeout))
+    {
+        // record the current  of the servo
+        int16_t pre_pwm = 0;
+        pre_pwm |= (uint16_t)servo->Response.params[0];
+        pre_pwm |= (uint16_t)servo->Response.params[1] << 8;
+
+        servo->PresentPWM = pre_pwm;
+        *outPWM = (float)pre_pwm * DXL_PWM_RESOLUTION;
+        return true;
+    }
+    else
+        return false;
+}
+
+bool getServo_GoalPWM(volatile ServoXM4340 *servo, uint32_t timeout)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = GoalPWM_ADDR_LB;
+    params_arr[1] = GoalPWM_ADDR_HB;
+    params_arr[2] = GoalPWM_ByteSize;
+    params_arr[3] = 0x00;
+    if (dualTransferServo(servo, INSTRUCTION_READ, SIZE_STATUS_PACKET + GoalPWM_ByteSize, params_arr, sizeof(params_arr), timeout))
+    {
+        // record the current  of the servo
+        int16_t goal_pwm = 0;
+        goal_pwm |= (uint16_t)servo->Response.params[0];
+        goal_pwm |= (uint16_t)servo->Response.params[1] << 8;
+
+        servo->GoalPWM = goal_pwm;
+        return true;
+    }
+    else
+        return false;
+}
+
+bool getServo_PWMLimit(volatile ServoXM4340 *servo, uint32_t timeout)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = PWMLimit_ADDR_LB;
+    params_arr[1] = PWMLimit_ADDR_HB;
+    params_arr[2] = PWMLimit_ByteSize;
+    params_arr[3] = 0x00;
+    if (dualTransferServo(servo, INSTRUCTION_READ, SIZE_STATUS_PACKET + PWMLimit_ByteSize, params_arr, sizeof(params_arr), timeout))
+    {
+        // record the current  of the servo
+        uint16_t pwm = 0;
+        pwm |= (uint16_t)servo->Response.params[0];
+        pwm |= (uint16_t)servo->Response.params[1] << 8;
+        servo->PWMLimit = pwm;
+        return true;
+    }
+    else
+        return false;
+}
+
 /**
  * @brief  Get the servo OperatingMode parameter value, value of OperatingMode variable in "servo" structure will be modified.
  * @param  servo ServoXM430 structure
@@ -908,6 +1126,27 @@ bool getServo_Position_PGain(volatile ServoXM4340 *servo, uint32_t timeout)
         return false;
 }
 
+bool getServo_Position_DGain(volatile ServoXM4340 *servo, uint32_t timeout)
+{
+    // parameters calculated and send the instruction
+    uint8_t params_arr[4] = {0};
+    params_arr[0] = PositionDGain_ADDR_LB;
+    params_arr[1] = PositionDGain_ADDR_HB;
+    params_arr[2] = PositionDGain_ByteSize;
+    params_arr[3] = 0x00;
+
+    if (dualTransferServo(servo, INSTRUCTION_READ, SIZE_STATUS_PACKET + PositionDGain_ByteSize, params_arr, sizeof(params_arr), timeout))
+    {
+        uint16_t d_gain = 0;
+        d_gain |= (uint16_t)servo->Response.params[0];
+        d_gain |= (uint16_t)servo->Response.params[1] << 8;
+        servo->Position_DGain = d_gain;
+        return true;
+    }
+    else
+        return false;
+}
+
 /*=================================================================================================*/
 /*=================================================================================================*/
 /*===================== Function to "Syncwrite" multiple Servo parameter ==========================*/
@@ -981,6 +1220,7 @@ bool syncRead_ID(volatile ServoXM4340 *servoList, int servoCount, uint32_t timeo
  * @param  servoList An array of volatile ServoXM4340 structure
  * @param  servoCount Size of servoArray,which represents the number of servo
  * @param  posList An array of position buffer to save the present position of each servo
+ * @param  timeout Maximum waiting time, in ms
  * @retval None
  */
 bool syncRead_PresentPosition(volatile ServoXM4340 *servoList, int servoCount, float *posList, uint32_t timeout)
@@ -1010,6 +1250,7 @@ bool syncRead_PresentPosition(volatile ServoXM4340 *servoList, int servoCount, f
  * @param  servoList An array of volatile ServoXM4340 structure
  * @param  servoCount Size of servoArray,which represents the number of servo
  * @param  curList An array of current buffer to save the present current of each servo
+ * @param  timeout Maximum waiting time, in ms
  * @retval None
  */
 bool syncRead_PresentCurrent(volatile ServoXM4340 *servoList, int servoCount, float *curList, uint32_t timeout)
@@ -1109,6 +1350,7 @@ void setServo_SyncWrite(volatile ServoXM4340 *servoArray, int servoCount, uint8_
  * @param  addrLB Lower byte of servo parameter address
  * @param  addrHB Higherer byte of servo parameter address
  * @param  addrSize Address size of servo parameter
+ * @param  timeout Maximum waiting time, in ms
  * @retval HAL status
  * @note  Servo don't return status packet for SyncWrite command with Broadcast ID.
  */

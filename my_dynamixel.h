@@ -91,10 +91,15 @@ typedef struct ServoXM4340
     int32_t GoalVelocity;
     uint32_t VelocityLimit;
 
+    int16_t PresentPWM;
+    int16_t GoalPWM;
+    uint16_t PWMLimit;
+
     uint32_t ProfileAcceleration;
     uint32_t ProfileVelocity;
 
     uint16_t Position_PGain;
+    uint16_t Position_DGain;
 
     // Communication used
     UART_HandleTypeDef *huart;
@@ -132,7 +137,17 @@ void servo_FactoryReset(volatile ServoXM4340 *servo, uint8_t packetID, uint8_t r
 
 /*=================================================================================================*/
 /*=================================================================================================*/
-/*============================== Function to write single Servo parameter =========================*/
+/*==================================== Function to Ping Servo  ====================================*/
+/*=================================================================================================*/
+/*=================================================================================================*/
+
+bool servo_BroadcastSinglePing(volatile ServoXM4340 *servo);
+
+bool servo_SinglePing(volatile ServoXM4340 *servo);
+
+/*=================================================================================================*/
+/*=================================================================================================*/
+/*============================== Function to Write single Servo parameter =========================*/
 /*=================================================================================================*/
 /*=================================================================================================*/
 
@@ -150,9 +165,13 @@ bool setServo_GoalPosition(volatile ServoXM4340 *servo, float angle, uint32_t ti
 
 bool setServo_GoalVelocity(volatile ServoXM4340 *servo, float velocity, uint32_t timeout);
 
+bool setServo_GoalPWM(volatile ServoXM4340 *servo, float percentage, uint32_t timeout);
+
 bool setServo_CurrentLimit(volatile ServoXM4340 *servo, float current, uint32_t timeout);
 
 bool setServo_VelocityLimit(volatile ServoXM4340 *servo, float velocity, uint32_t timeout);
+
+bool setServo_PWMLimit(volatile ServoXM4340 *servo, float percentage, uint32_t timeout);
 
 bool setServo_ProfileAcceleration(volatile ServoXM4340 *servo, uint16_t maxAcc, uint32_t timeout);
 
@@ -163,6 +182,8 @@ bool setServo_DriveMode(volatile ServoXM4340 *servo, uint8_t conf, uint32_t time
 bool setServo_ReturnDelayTime(volatile ServoXM4340 *servo, uint8_t delay_val, uint32_t timeout);
 
 bool setServo_Position_PGain(volatile ServoXM4340 *servo, uint16_t p_gain, uint32_t timeout);
+
+bool setServo_Position_DGain(volatile ServoXM4340 *servo, uint16_t d_gain, uint32_t timeout);
 
 /*=================================================================================================*/
 /*=================================================================================================*/
@@ -192,6 +213,12 @@ bool getServo_GoalVelocity(volatile ServoXM4340 *servo, uint32_t timeout);
 
 bool getServo_VelocityLimit(volatile ServoXM4340 *servo, uint32_t timeout);
 
+bool getServo_PresentPWM(volatile ServoXM4340 *servo, uint32_t timeout, float *outPWM);
+
+bool getServo_GoalPWM(volatile ServoXM4340 *servo, uint32_t timeout);
+
+bool getServo_PWMLimit(volatile ServoXM4340 *servo, uint32_t timeout);
+
 bool getServo_ProfileAcceleration(volatile ServoXM4340 *servo, uint32_t timeout);
 
 bool getServo_ProfileVelocity(volatile ServoXM4340 *servo, uint32_t timeout);
@@ -201,6 +228,8 @@ bool getServo_DriveMode(volatile ServoXM4340 *servo, uint32_t timeout);
 bool getServo_ReturnDelayTime(volatile ServoXM4340 *servo, uint32_t timeout);
 
 bool getServo_Position_PGain(volatile ServoXM4340 *servo, uint32_t timeout);
+
+bool getServo_Position_DGain(volatile ServoXM4340 *servo, uint32_t timeout);
 
 /*=================================================================================================*/
 /*=================================================================================================*/
