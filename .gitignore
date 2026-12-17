@@ -1,0 +1,15 @@
+# Compiler outputs
+*.o
+*.d
+*.a
+*.axf
+*.elf
+
+# Temporary and OS files
+*.bak
+*.tmp
+*.swp
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
