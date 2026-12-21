@@ -188,7 +188,7 @@ DXL_Result dxl_read_stage(DXL_Transaction *t, bool sync, DXL_ReadMode mode,
     }
     if (!sync) {
         bool allowAlert = xm430_known(g->members[0]) &&
-                          address == HardwareErrorStatus_ADDR_LB && width == 1;
+                          address == XM430_ADDR_HARDWARE_ERROR_STATUS && width == 1;
         return request(t, p[4], INSTRUCTION_READ, p, 4, (int)width, allowAlert);
     }
     t->groupRead = true;
@@ -263,7 +263,7 @@ DXL_Result dxl_write_rows(DXL_Transaction *t, bool sync, uint16_t address, size_
     DXL_Device *d = g->members[0];
     DXL_Result rc = request(t, d->info.id, INSTRUCTION_WRITE, p, n,
                             reply == DXL_WAIT_STATUS ? 0 : -1, false);
-    if (rc == DXL_OK && address == ID_ADDR_LB && xm430_known(d)) {
+    if (rc == DXL_OK && address == XM430_ADDR_ID && xm430_known(d)) {
         d->info.id = data[0];
         d->identified = false;   /* confirm the new address with Ping */
         dxl_forget_settings(d);

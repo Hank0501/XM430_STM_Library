@@ -3,5 +3,6 @@
 
 #include "dxl_bus.h"
 #include "dxl_instruction.h"
+#include "xm430.h"
 
 #endif

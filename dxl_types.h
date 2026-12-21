@@ -5,6 +5,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
+/* Use at the declaration site of an array, never on a pointer. */
+#define DXL_ARRAY_SIZE(array) (sizeof(array) / sizeof((array)[0]))
+
 /* Override consistently in all translation units. Masks have 16 bits. */
 #ifndef DXL_MAX_DEVICES
 #define DXL_MAX_DEVICES 15

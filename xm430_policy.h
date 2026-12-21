@@ -33,21 +33,21 @@ static inline bool xm430_overlaps(uint16_t start, size_t n, uint16_t addr, unsig
 static inline DXL_Result xm430_check_write(const DXL_Device *d, bool sync, uint16_t addr,
                                          size_t n, const uint8_t *bytes)
 {
-    if (xm430_overlaps(addr, n, ID_ADDR_LB, 1)) {
+    if (xm430_overlaps(addr, n, XM430_ADDR_ID, 1)) {
         if (sync || n != 1 || bytes[0] > DXL_MAX_ID)
             return DXL_ERR_INVALID_PARAM;
         for (unsigned i = 0; i < d->bus->deviceCount; ++i)
             if (d->bus->devices[i] != d && d->bus->devices[i]->info.id == bytes[0])
                 return DXL_ERR_DUPLICATE_ID;
     }
-    if (xm430_overlaps(addr, n, CurrentLimit_ADDR_LB, 2)) {
-        if (addr != CurrentLimit_ADDR_LB || n != 2)
+    if (xm430_overlaps(addr, n, XM430_ADDR_CURRENT_LIMIT, 2)) {
+        if (addr != XM430_ADDR_CURRENT_LIMIT || n != 2)
             return DXL_ERR_INVALID_PARAM;
         if (dxl_u16(bytes) > XM430_CURRENT_MAX)
             return DXL_ERR_LIMIT;
     }
-    if (xm430_overlaps(addr, n, GoalCurrent_ADDR_LB, 2)) {
-        if (addr != GoalCurrent_ADDR_LB || n != 2)
+    if (xm430_overlaps(addr, n, XM430_ADDR_GOAL_CURRENT, 2)) {
+        if (addr != XM430_ADDR_GOAL_CURRENT || n != 2)
             return DXL_ERR_INVALID_PARAM;
         int32_t raw = (int16_t)dxl_u16(bytes);
         if (!d->currentLimitKnown || raw > d->currentLimit || raw < -(int32_t)d->currentLimit)
@@ -58,12 +58,12 @@ static inline DXL_Result xm430_check_write(const DXL_Device *d, bool sync, uint1
 
 static inline void xm430_invalidate(DXL_Device *d, uint16_t addr, size_t n)
 {
-    if (xm430_overlaps(addr, n, CurrentLimit_ADDR_LB, 2) ||
-        xm430_overlaps(addr, n, DriveMode_ADDR_LB, 2))
+    if (xm430_overlaps(addr, n, XM430_ADDR_CURRENT_LIMIT, 2) ||
+        xm430_overlaps(addr, n, XM430_ADDR_DRIVE_MODE, 2))
         d->currentLimitKnown = false;
-    if (xm430_overlaps(addr, n, StatusReturnLevel_ADDR_LB, 1))
+    if (xm430_overlaps(addr, n, XM430_ADDR_STATUS_RETURN_LEVEL, 1))
         d->returnLevel = UINT8_MAX;
-    if (xm430_overlaps(addr, n, BaudRate_ADDR_LB, 1)) {
+    if (xm430_overlaps(addr, n, XM430_ADDR_BAUD_RATE, 1)) {
         dxl_forget_settings(d);
         d->identified = false;
     }
