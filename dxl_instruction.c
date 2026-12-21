@@ -115,6 +115,11 @@ static DXL_Result ping(DXL_Transaction *t, DXL_Device *d, DXL_DeviceInfo *out)
             d->identified = true;
         }
         *out = info;
+    } else if (d) {
+        /* Recovery restores UART state only. Require a fresh identification
+         * and configuration reads before trusting this ID again. */
+        d->identified = false;
+        dxl_forget_settings(d);
     }
     return rc;
 }
@@ -263,9 +268,11 @@ DXL_Result dxl_write_rows(DXL_Transaction *t, bool sync, uint16_t address, size_
     DXL_Device *d = g->members[0];
     DXL_Result rc = request(t, d->info.id, INSTRUCTION_WRITE, p, n,
                             reply == DXL_WAIT_STATUS ? 0 : -1, false);
-    if (rc == DXL_OK && address == XM430_ADDR_ID && xm430_known(d)) {
-        d->info.id = data[0];
-        d->identified = false;   /* confirm the new address with Ping */
+    if (address == XM430_ADDR_ID && xm430_known(d)) {
+        /* A missing ACK leaves the active ID uncertain. */
+        if (rc == DXL_OK)
+            d->info.id = data[0];
+        d->identified = false;
         dxl_forget_settings(d);
     }
     return rc;

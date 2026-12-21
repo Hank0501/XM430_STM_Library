@@ -112,6 +112,30 @@ int main(void)
     fake_status(7, 0x80, (uint8_t[]){4}, 1);
     uint8_t error;
     CHECK(XM430_ReadHardwareErrorStatus(&a, &error, time) == DXL_OK && error == 4);
+    /* A failed re-probe must not leave settings from the previous device. */
+    DXL_DeviceInfo info = {.id = 99};
+    f.size = 0;
+    CHECK(DXL_Ping(&b, &info, time) == DXL_ERR_RX_TIMEOUT && info.id == 99);
+    CHECK(!XM430_SupportsFastSyncRead(&b) && !b.currentLimitKnown);
+    CHECK(DXL_RecoverBus(&f.bus, time) == DXL_OK);
+    CHECK(XM430_WriteTorqueEnable(&b, false, time) == DXL_ERR_UNSUPPORTED);
+    response(2, (uint8_t[]){0xfc,3,45}, 3);
+    CHECK(DXL_Ping(&b, &info, time) == DXL_OK);
+    CHECK(XM430_WriteGoalCurrent(&b, 0, time) == DXL_ERR_LIMIT);
+    CHECK(XM430_WriteTorqueEnable(&b, false, time) == DXL_ERR_UNSUPPORTED);
+
+    /* Successful ID changes keep group order and require a new Ping.
+     * An ambiguous failure keeps the last confirmed ID, without write access. */
+    response(7, NULL, 0);
+    CHECK(XM430_WriteID(&a, 8, time) == DXL_OK && group.members[1]->info.id == 8);
+    CHECK(!a.identified && f.bus.tx[4] == 7 && f.bus.tx[10] == 8);
+    response(8, (uint8_t[]){0x06,4,45}, 3);
+    CHECK(DXL_Ping(&a, &info, time) == DXL_OK && info.id == 8);
+    response(8, (uint8_t[]){2}, 1);
+    CHECK(XM430_ReadStatusReturnLevel(&a, &level, time) == DXL_OK);
+    f.size = 0;
+    CHECK(XM430_WriteID(&a, 9, time) == DXL_ERR_RX_TIMEOUT);
+    CHECK(!a.identified && a.info.id == 8);
     CHECK(!f.orderingFault && !f.gpio.state);
     return 0;
 }
