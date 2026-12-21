@@ -19,5 +19,5 @@ typedef struct {
 extern Fake f;
 void fake_init(void);
 uint32_t fake_now(void);
-void fake_status(uint8_t id, uint8_t error, const uint8_t *data, uint8_t length);
+void fake_status(uint8_t id, uint8_t error, const uint8_t *data, uint16_t length);
 #endif

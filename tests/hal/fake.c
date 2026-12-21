@@ -18,7 +18,7 @@ void fake_init(void)
         f.orderingFault = true;
 }
 
-void fake_status(uint8_t id, uint8_t error, const uint8_t *data, uint8_t length)
+void fake_status(uint8_t id, uint8_t error, const uint8_t *data, uint16_t length)
 {
     uint8_t payload[1 + DXL_MAX_DATA] = {error};
     uint16_t n;

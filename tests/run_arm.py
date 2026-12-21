@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PORT = ["dxl_protocol2.c", "dxl_bus.c", "dxl_port_stm32.c", "tests/hal/fake.c"]
 BUS = PORT + ["dxl_instruction.c", "xm430.c"]
 SUITES = {"protocol": ["dxl_protocol2.c"], "port": PORT, "objects": PORT, "bus": BUS, "feedback": BUS,
-          "xm430": BUS}
+          "xm430": BUS, "capacity": [*BUS, "-DDXL_MAX_DEVICES=16", "-DDXL_MAX_DATA=255"]}
 
 
 def execute(path):
