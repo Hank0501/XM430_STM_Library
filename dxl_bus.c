@@ -120,6 +120,18 @@ DXL_Result DXL_GroupInit(DXL_Group *group, DXL_Device *const members[], size_t n
     return rc;
 }
 
+DXL_BusState DXL_GetBusState(const DXL_Bus *b)
+{
+    if (!b)
+        return (DXL_BusState){.recoveryRequired = true};
+    return (DXL_BusState){b->uartError, b->stopping, b->recoveryRequired};
+}
+
+uint32_t DXL_NowUs(const DXL_Bus *b)
+{
+    return b && b->nowUs ? b->nowUs() : 0;
+}
+
 DXL_Result DXL_GetLastDiag(const DXL_Bus *b, DXL_Diag *out)
 {
     if (!b || !out)
@@ -139,7 +151,6 @@ DXL_Result dxl_begin_bus(DXL_Transaction *t, DXL_Bus *b, DXL_Time time)
     *t = (DXL_Transaction){.bus = b, .start = b->nowUs()};
     b->diag = (DXL_Diag){.consecutiveFailures = b->diag.consecutiveFailures};
     DXL_Result rc = dxl_deadline(t->start, time, &t->deadline);
-
     b->diag.result = rc;
     return rc;
 }

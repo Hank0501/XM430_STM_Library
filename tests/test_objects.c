@@ -14,6 +14,12 @@ int main(void)
     DXL_BusConfig cfg = {&f.uart, &f.gpio, 1, fake_now};
     CHECK(DXL_BusInit(&bus, &cfg) == DXL_OK);
     CHECK(DXL_BusInit(&bus, &cfg) == DXL_ERR_BUSY);
+    uint32_t now = DXL_NowUs(&bus);
+    CHECK(now == f.now);
+    DXL_OnUartError(&bus, 8);
+    CHECK(DXL_GetBusState(&bus).uartError == 8);
+    CHECK(DXL_RecoverBus(&bus, DXL_TimeoutUs(100)) == DXL_OK);
+    CHECK(!DXL_GetBusState(&bus).uartError);
     DXL_Device a, b, c;
     CHECK(DXL_DeviceInit(&a, &bus, 7) == DXL_OK);
     CHECK(DXL_DeviceInit(&b, &bus, 7) == DXL_ERR_DUPLICATE_ID);

@@ -57,6 +57,15 @@ DXL_Result DXL_DeviceInit(DXL_Device *device, DXL_Bus *bus, uint8_t id);
 /* Copies the pointer list in order. Devices must outlive the bus and groups. */
 DXL_Result DXL_GroupInit(DXL_Group *group, DXL_Device *const members[], size_t n);
 
+/* Live transport state is separate from the last completed transaction. */
+typedef struct {
+    uint32_t uartError;
+    bool stopping, recoveryRequired;
+} DXL_BusState;
+
+DXL_BusState DXL_GetBusState(const DXL_Bus *bus);
+uint32_t DXL_NowUs(const DXL_Bus *bus);
+
 void DXL_OnTxComplete(DXL_Bus *bus);
 void DXL_OnUartError(DXL_Bus *bus, uint32_t error);
 void DXL_OnRxStopped(DXL_Bus *bus);
