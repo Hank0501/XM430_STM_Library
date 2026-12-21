@@ -20,7 +20,7 @@ bool dxl_port_valid(const DXL_Bus *b)
 
 bool dxl_expired(uint32_t now, uint32_t deadline)
 {
-    return now - deadline < 0x80000000u;
+    return DXL_DeadlineReached(now, deadline);
 }
 
 static bool idle(const DMA_HandleTypeDef *dma)

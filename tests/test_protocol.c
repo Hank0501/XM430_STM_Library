@@ -40,8 +40,8 @@ int main(void)
     packet[n - 2] = (uint8_t)repaired;
     packet[n - 1] = (uint8_t)(repaired >> 8);
     CHECK(dxl_status(packet, n, &status, &used) == DXL_ERR_LENGTH);
-    uint8_t excess[12] = {0};
-    CHECK(dxl_encode(packet, sizeof packet, &n, 2, DXL_STATUS, excess, 12) == DXL_OK);
+    uint8_t excess[DXL_MAX_DATA + 2] = {0};
+    CHECK(dxl_encode(packet, sizeof packet, &n, 2, DXL_STATUS, excess, sizeof excess) == DXL_OK);
     CHECK(dxl_status(packet, n, &status, &used) == DXL_ERR_LENGTH);
     /* ROBOTIS Protocol 2.0 Fast Sync Read example, IDs 3, 7, 4. */
     uint8_t fast[] = {255,255,253,0,254,25,0,85, 0,3,166,0,0,0,132,8,
