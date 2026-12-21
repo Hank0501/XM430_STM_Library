@@ -16,7 +16,17 @@
 #define DXL_VEL_RESOLUTION 0.229f     // to rpm
 #define DXL_PWM_RESOLUTION 0.113f     // to % (percentage)
 
-// XM4340 control table
+// XM430 control table
+#define FirmwareVersion_ADDR_LB 6
+#define FirmwareVersion_ADDR_HB 0
+#define FirmwareVersion_ByteSize 1
+#define StatusReturnLevel_ADDR_LB 68
+#define StatusReturnLevel_ADDR_HB 0
+#define StatusReturnLevel_ByteSize 1
+#define HardwareErrorStatus_ADDR_LB 70
+#define HardwareErrorStatus_ADDR_HB 0
+#define HardwareErrorStatus_ByteSize 1
+
 #define GoalPosition_ADDR_LB 0x74
 #define GoalPosition_ADDR_HB 0x00
 #define GoalPosition_ByteSize 4

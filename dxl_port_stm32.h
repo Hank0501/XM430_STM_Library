@@ -33,6 +33,7 @@ typedef struct {
     volatile bool txPending, txComplete, stopping, rxStopped;
     volatile uint32_t uartError;
     DXL_Diag diag;
+    DXL_Status staged[SERVO_MAX_COUNT];
     uint8_t tx[SERVO_MAX_TX_BUFFER_SIZE];
     uint8_t rx[DXL_RX_CAPACITY];
 } DXL_Bus;
