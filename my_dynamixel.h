@@ -51,6 +51,7 @@
 #include "stdbool.h"
 #include "stm32f4xx_hal.h"
 #include "control_table.h"
+#include "dxl_protocol2.h"
 
 extern volatile uint8_t DXL_RxBuffer[SERVO_MAX_RX_BUFFER_SIZE * SERVO_MAX_COUNT];
 extern volatile uint8_t DXL_TxBuffer[SERVO_MAX_TX_BUFFER_SIZE];
@@ -281,7 +282,6 @@ void clear_TX_buffer(void);
 
 bool checkServoResponse(volatile ServoXM4340 *servo);
 
-unsigned short updateCRC(uint16_t crc_accum, uint8_t *data_blk_ptr, uint16_t data_blk_size);
 
 void disable_all_IT();
 
