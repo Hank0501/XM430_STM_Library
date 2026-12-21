@@ -123,6 +123,13 @@ static DXL_Result exchange(DXL_Bus *b, DXL_Collector collect, void *context,
                            uint32_t start, uint32_t deadline)
 {
     HAL_StatusTypeDef hal;
+    /* Reject a transaction that cannot fit even with zero gaps and no RX stuffing.
+     * minRxBytes is only a timing lower bound. DMA always uses the full buffer. */
+    uint32_t baud = b->uart->Init.BaudRate;
+    uint32_t bytes = b->diag.txBytes + (collect ? b->diag.minRxBytes : 0);
+    uint32_t wireUs = (uint32_t)(((uint64_t)bytes * 10000000u + baud - 1u) / baud);
+    if (deadline - start <= wireUs)
+        return DXL_ERR_DEADLINE;
     if (collect) {
         hal = HAL_UART_Receive_DMA(b->uart, b->rx, sizeof b->rx);
         if (hal != HAL_OK)
@@ -131,9 +138,6 @@ static DXL_Result exchange(DXL_Bus *b, DXL_Collector collect, void *context,
 
     DXL_Result rc = DXL_OK;
     uint32_t now = b->nowUs();
-    uint32_t baud = b->uart->Init.BaudRate;
-    /* 8N1 minimum TX time. The caller budgets RX/compute and interrupt overhead. */
-    uint32_t wireUs = (uint32_t)(((uint64_t)b->diag.txBytes * 10000000u + baud - 1u) / baud);
     if (b->uartError || (collect && b->uart->ErrorCode)) {
         rc = DXL_ERR_UART;
     } else if (dxl_expired(now, deadline) || deadline - now <= wireUs) {

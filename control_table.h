@@ -17,6 +17,11 @@
 #define DXL_PWM_RESOLUTION 0.113f     // to % (percentage)
 
 // XM430 control table
+#define XM430_W350_MODEL 1020
+#define XM430_W210_MODEL 1030
+#define XM430_FAST_MIN_FW 45
+#define XM430_CURRENT_MAX 1193
+
 #define FirmwareVersion_ADDR_LB 6
 #define FirmwareVersion_ADDR_HB 0
 #define FirmwareVersion_ByteSize 1

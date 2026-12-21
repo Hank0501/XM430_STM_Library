@@ -103,7 +103,7 @@ bool getServo_CurrentLimit(volatile ServoXM4340 *s, uint32_t ms)
     if (!s)
         return false;
     s->CurrentLimitKnown = false;
-    if (!read_register(s, CurrentLimit_ADDR_LB, 2, ms, &v) || v > 1193)
+    if (!read_register(s, CurrentLimit_ADDR_LB, 2, ms, &v) || v > XM430_CURRENT_MAX)
         return false;
     s->CurrentLimit = (uint16_t)v;
     s->CurrentLimitKnown = true;
@@ -138,7 +138,7 @@ bool setServo_CurrentLimit(volatile ServoXM4340 *s, float mA, uint32_t ms)
     if (!s)
         return false;
     s->CurrentLimitKnown = false;  /* require readback before another goal */
-    return set_scaled(s, CurrentLimit_ADDR_LB, 2, mA, DXL_CUR_RESOLUTION, 0, 1193, ms);
+    return set_scaled(s, CurrentLimit_ADDR_LB, 2, mA, DXL_CUR_RESOLUTION, 0, XM430_CURRENT_MAX, ms);
 }
 
 bool setServo_GoalCurrent(volatile ServoXM4340 *s, float mA, uint32_t ms)

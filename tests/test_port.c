@@ -27,6 +27,17 @@ int main(void)
     CHECK(f.txCalls == 2 && f.rxCalls == 1);
 
     fake_init();
+    f.tcDelay = 24;
+    fake_status(2, 0, NULL, 0);
+    CHECK(ping() == DXL_OK && f.bus.diag.txUs >= 24);
+    CHECK(!f.orderingFault && !f.gpio.state && !f.tcDelay);
+    f.bus.busy = true;
+    CHECK(ping() == DXL_ERR_BUSY && f.txCalls == 1);
+    f.bus.busy = false;
+    f.rx.Init.FIFOMode = 1;
+    CHECK(ping() == DXL_ERR_INVALID_PARAM && f.txCalls == 1);
+
+    fake_init();
     f.rxResult = HAL_BUSY;
     CHECK(ping() == DXL_ERR_BUSY && !f.txCalls);
     fake_init();

@@ -46,6 +46,12 @@ static void stopped(void)
 uint32_t fake_now(void)
 {
     ++f.now;
+    if (f.tx.State && f.tcDelay && !--f.tcDelay) {
+        if (!f.gpio.state)
+            f.orderingFault = true;
+        f.txStream.CR = f.tx.State = f.uart.gState = 0;
+        DXL_OnTxComplete(&f.bus);
+    }
     if (f.bus.stopping && f.stopDelay && !--f.stopDelay)
         stopped();
     if (f.rx.State && f.bus.txComplete && !f.bus.stopping) {
@@ -92,7 +98,7 @@ HAL_StatusTypeDef HAL_UART_Transmit_DMA(UART_HandleTypeDef *u, const uint8_t *bu
         f.orderingFault = true;
     if (f.respond)
         f.respond(buf, n);
-    if (f.loseTC)
+    if (f.loseTC || f.tcDelay)
         f.txStream.CR = f.tx.State = u->gState = 1;
     else
         DXL_OnTxComplete(&f.bus);

@@ -137,3 +137,16 @@ DXL_Result dxl_status(const uint8_t *raw, uint16_t available, DXL_Status *status
     *status = decoded;
     return DXL_OK;
 }
+
+DXL_Result dxl_fast_frame(const uint8_t *raw, uint16_t available, uint8_t count, uint8_t width)
+{
+    if (!count || !width || width > DXL_MAX_DATA)
+        return DXL_ERR_INVALID_PARAM;
+    uint16_t wire, expected = 8u + count * (4u + width);
+    DXL_Result rc = dxl_frame(raw, available, expected, &wire);
+    if (rc != DXL_OK)
+        return rc;
+    if (wire != expected || available != wire)
+        return DXL_ERR_LENGTH;
+    return raw[4] == DXL_BROADCAST_ID ? DXL_OK : DXL_ERR_ID;
+}

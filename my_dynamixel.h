@@ -18,6 +18,7 @@
 #define FactoryResetAll_exc_Id_Baud 0x02
 #define INSTRUCTION_SYNC_READ 0x82
 #define INSTRUCTION_SYNC_WRITE 0x83
+#define INSTRUCTION_FAST_SYNC_READ 0x8a
 
 #include "dxl_port_stm32.h"
 #include "control_table.h"
@@ -110,6 +111,9 @@ void DXL_InitServo(volatile ServoXM4340 *servo, uint8_t ID, UART_HandleTypeDef *
 DXL_Result DXL_AttachBus(DXL_Bus *bus, volatile ServoXM4340 *servos, int count,
                          DXL_GetTimeUsFunc nowUs);
 const DXL_Diag *DXL_GetLastDiag(const DXL_Bus *bus);
+/* Optional read-only startup probe. Standard Sync Read is the default. */
+DXL_Result DXL_ProbeFeedbackUntil(DXL_Bus *bus, bool tryFast, uint32_t deadline);
+DXL_Result DXL_ReadFeedbackUntil(DXL_Bus *bus, DXL_FeedbackFrame *frame, uint32_t deadline);
 DXL_Result DXL_PingUntil(volatile ServoXM4340 *servo, uint32_t deadline);
 DXL_Result DXL_SetIDUntil(volatile ServoXM4340 *servo, uint8_t id, uint32_t deadline);
 DXL_Result DXL_SetBaudRateUntil(volatile ServoXM4340 *servo, uint8_t baud, uint32_t deadline);

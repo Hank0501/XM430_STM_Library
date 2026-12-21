@@ -11,11 +11,23 @@
 
 typedef uint32_t (*DXL_GetTimeUsFunc)(void);
 typedef struct {
+    uint8_t id;
+    int16_t rawCurrent;
+    int32_t rawVelocity, rawPosition;
+    float current_mA, velocity_rpm, position_deg;
+} DXL_AxisFeedback;
+
+typedef struct {
+    uint8_t count;
+    DXL_AxisFeedback axis[SERVO_MAX_COUNT];
+} DXL_FeedbackFrame;
+
+typedef struct {
     DXL_Result result;
     uint16_t expectedMask, receivedMask;
     uint8_t deviceError[SERVO_MAX_COUNT];
     uint32_t uartError, elapsedUs, txUs;
-    uint16_t txBytes, rxBytes;
+    uint16_t txBytes, rxBytes, minRxBytes;
     uint32_t consecutiveFailures;
 } DXL_Diag;
 
@@ -29,11 +41,12 @@ typedef struct {
     DXL_GetTimeUsFunc nowUs;
     volatile struct ServoXM4340 *servos;
     uint8_t count;
-    bool busy, recoveryRequired;
+    bool busy, recoveryRequired, fastSyncRead;
     volatile bool txPending, txComplete, stopping, rxStopped;
     volatile uint32_t uartError;
     DXL_Diag diag;
     DXL_Status staged[SERVO_MAX_COUNT];
+    DXL_FeedbackFrame pendingFrame;
     uint8_t tx[SERVO_MAX_TX_BUFFER_SIZE];
     uint8_t rx[DXL_RX_CAPACITY];
 } DXL_Bus;

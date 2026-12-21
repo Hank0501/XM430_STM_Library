@@ -6,7 +6,7 @@
 typedef struct {
     uint8_t first, count, next, width;
     uint16_t cursor;
-    bool discover, allowAlert;
+    bool discover, allowAlert, fast, feedback;
 } Replies;
 
 DXL_Result DXL_AttachBus(DXL_Bus *b, volatile ServoXM4340 *s, int count, DXL_GetTimeUsFunc clock)
@@ -62,7 +62,7 @@ static int index_of(const volatile ServoXM4340 *s, int count)
     return -1;
 }
 
-static DXL_Result accept(DXL_Bus *b, Replies *r, const DXL_Status *status)
+static DXL_Result stage_status(DXL_Bus *b, Replies *r, const DXL_Status *status)
 {
     unsigned i = r->first + r->next;
     if (!r->discover && status->id != b->servos[i].ID) {
@@ -93,12 +93,48 @@ static DXL_Result collect_standard(DXL_Bus *b, uint16_t filled, void *context)
         DXL_Result rc = dxl_status(b->rx + r->cursor, filled - r->cursor, &s, &wire);
         if (rc != DXL_OK)
             return rc;
-        rc = accept(b, r, &s);
+        rc = stage_status(b, r, &s);
         if (rc != DXL_OK)
             return rc;
         r->cursor += wire;
     }
     return filled == r->cursor ? DXL_OK : DXL_ERR_LENGTH;
+}
+
+static DXL_Result collect_fast(DXL_Bus *b, uint16_t filled, void *context)
+{
+    Replies *r = context;
+    DXL_Result rc = dxl_fast_frame(b->rx, filled, r->count, r->width);
+    if (rc != DXL_OK)
+        return rc;
+    /* The final CRC covers all the preceding segments, including their CRCs.
+     * No byte stuffing or per-axis packet headers in this response. */
+    const uint8_t *p = b->rx + 8;
+    while (r->next < r->count) {
+        DXL_Status status = {.error = p[0], .id = p[1], .size = r->width};
+        memcpy(status.data, p + 2, r->width);
+        rc = stage_status(b, r, &status);
+        if (rc != DXL_OK)
+            return rc;
+        p += r->width + 4;
+    }
+    return DXL_OK;
+}
+
+static void stage_feedback(DXL_Bus *b, const Replies *r)
+{
+    b->pendingFrame.count = r->count;
+    for (int i = 0; i < r->count; ++i) {
+        const DXL_Status *v = &b->staged[r->first + i];
+        DXL_AxisFeedback *a = &b->pendingFrame.axis[i];
+        a->id = v->id;
+        a->rawCurrent = (int16_t)dxl_u16(v->data);
+        a->rawVelocity = (int32_t)dxl_value(v->data + 2, 4);
+        a->rawPosition = (int32_t)dxl_value(v->data + 6, 4);
+        a->current_mA = a->rawCurrent * DXL_CUR_RESOLUTION;
+        a->velocity_rpm = a->rawVelocity * DXL_VEL_RESOLUTION;
+        a->position_deg = a->rawPosition * DXL_POS_RESOLUTION;
+    }
 }
 
 /* Only publish complete, validated transactions, after DMA has stopped.
@@ -109,13 +145,22 @@ static void publish(DXL_Bus *b, const Replies *r)
     for (int i = r->first; i < r->first + r->count; ++i) {
         volatile ServoXM4340 *s = &b->servos[i];
         const DXL_Status *v = &b->staged[i];
-        ServoResponse response = {.id = v->id, .error = v->error, .length = raw[5]};
-        uint16_t n = dxl_u16(raw + 5) + 7;
-        memcpy(response.RxBuffer, raw, n);
+        ServoResponse response = {.id = v->id, .error = v->error};
+        if (!r->fast) {
+            uint16_t n = dxl_u16(raw + 5) + 7;
+            response.length = raw[5];
+            memcpy(response.RxBuffer, raw, n);
+            memcpy(response.crc, raw + n - 2, 2);
+            raw += n;
+        }
         memcpy(response.params, v->data, v->size);
-        memcpy(response.crc, raw + n - 2, 2);
-        raw += n;
         s->Response = response;
+        if (r->feedback) {
+            const DXL_AxisFeedback *a = &b->pendingFrame.axis[i - r->first];
+            s->PresentCurrent = a->rawCurrent;
+            s->PresentVelocity = a->rawVelocity;
+            s->PresentPosition = a->rawPosition;
+        }
         s->RX_err_ctr = 0;
         s->RX_error = DXL_RX_ERROR_NONE;
         s->state = v->error ? SERVO_SHUTDOWN : SERVO_ONLINE;
@@ -149,15 +194,28 @@ static DXL_Result request(volatile ServoXM4340 *s, int count, uint8_t id, uint8_
         return DXL_ERR_BUSY;
     if (b->recoveryRequired || b->uartError)
         return DXL_ERR_RECOVERY;  /* retain the initiating fault's diagnostics */
-    bool group = op == INSTRUCTION_SYNC_READ;
+    bool fast = op == INSTRUCTION_FAST_SYNC_READ;
+    bool group = op == INSTRUCTION_SYNC_READ || fast;
     Replies r = {.first = (uint8_t)first, .count = (uint8_t)count, .width = (uint8_t)width,
+                 .fast = fast,
+                 .feedback = group && dxl_u16(params) == PresentCurrent_ADDR_LB && width == 10,
                  .discover = op == INSTRUCTION_PING && id == DXL_BROADCAST_ID,
                  .allowAlert = op == INSTRUCTION_READ && dxl_u16(params) == HardwareErrorStatus_ADDR_LB};
     b->diag = (DXL_Diag){.consecutiveFailures = b->diag.consecutiveFailures};
-    if (width >= 0)
+    if (width >= 0) {
         b->diag.expectedMask = (uint16_t)(((1u << count) - 1u) << first);
-    DXL_Result rc = dxl_transfer(b, id, op, params, size,
-                                 width < 0 ? NULL : collect_standard, &r, deadline);
+        b->diag.minRxBytes = fast ? 8u + count * (4u + width) :
+                                  count * (DXL_STATUS_OVERHEAD + width);
+    }
+    uint32_t start = b->nowUs();
+    DXL_Collector collect = fast ? collect_fast : collect_standard;
+    DXL_Result rc = dxl_transfer(b, id, op, params, size, width < 0 ? NULL : collect, &r, deadline);
+    if (rc == DXL_OK && r.feedback)
+        stage_feedback(b, &r);
+    if (rc == DXL_OK && dxl_expired(b->nowUs(), deadline))
+        rc = DXL_ERR_DEADLINE;
+    if (fast && rc != DXL_OK)
+        b->diag.receivedMask = 0;
     b->diag.result = rc;
     if (group) {
         if (rc == DXL_OK)
@@ -170,6 +228,7 @@ static DXL_Result request(volatile ServoXM4340 *s, int count, uint8_t id, uint8_
     else if (rc != DXL_OK && width >= 0 && r.next < count &&
              (!group || b->diag.deviceError[first + r.next]))
         record_failure(&s[r.next], rc, b->diag.deviceError[first + r.next]);
+    b->diag.elapsedUs = b->nowUs() - start;
     return rc;
 }
 
@@ -224,7 +283,8 @@ DXL_Result dxl_sync_write(volatile ServoXM4340 *s, int count, uint16_t addr,
             return rejected(s->bus, DXL_ERR_INVALID_PARAM);
         for (int i = 0; i < count; ++i) {
             int32_t value = (int16_t)values[i];
-            if (!s[i].CurrentLimitKnown || value < -(int32_t)s[i].CurrentLimit ||
+            if ((values[i] > UINT16_MAX && values[i] != (uint32_t)value) ||
+                !s[i].CurrentLimitKnown || value < -(int32_t)s[i].CurrentLimit ||
                 value > s[i].CurrentLimit)
                 return rejected(s->bus, DXL_ERR_LIMIT);
         }
@@ -294,6 +354,11 @@ static DXL_Result ping(volatile ServoXM4340 *s, uint8_t id, uint32_t deadline)
 {
     DXL_Result rc = request(s, 1, id, INSTRUCTION_PING, NULL, 0, 3, deadline);
     if (rc == DXL_OK) {
+        if (s->ModelNumber != dxl_value(s->Response.params, 2) ||
+            s->FirmwareVersion != s->Response.params[2] || id == DXL_BROADCAST_ID) {
+            s->bus->fastSyncRead = false;
+            s->CurrentLimitKnown = false;
+        }
         s->ModelNumber = (uint16_t)dxl_value(s->Response.params, 2);
         s->FirmwareVersion = s->Response.params[2];
         if (id == DXL_BROADCAST_ID)
@@ -323,6 +388,7 @@ DXL_Result DXL_SetIDUntil(volatile ServoXM4340 *s, uint8_t id, uint32_t deadline
     DXL_Result rc = dxl_write(s, ID_ADDR_LB, 1, id, deadline);
     if (rc == DXL_OK) {
         s->ID = id;  /* tentative until the next unicast ping */
+        s->bus->fastSyncRead = false;
         s->CurrentLimitKnown = false;
     }
     return rc;
@@ -343,6 +409,81 @@ DXL_Result DXL_FactoryResetUntil(volatile ServoXM4340 *s, uint8_t id, uint8_t op
          option != FactoryResetAll_exc_Id_Baud))
         return DXL_ERR_INVALID_PARAM;
     s->CurrentLimitKnown = false;
+    s->bus->fastSyncRead = false;
     return request(s, 1, id, INSTRUCTION_FactoryReset, &option, 1,
                    id != DXL_BROADCAST_ID && s->StatusReturnLevel == 2 ? 0 : -1, deadline);
+}
+
+static DXL_Result read_feedback(DXL_Bus *b, bool fast, uint32_t deadline)
+{
+    uint8_t p[4 + SERVO_MAX_COUNT] = {PresentCurrent_ADDR_LB, 0, 10, 0};
+    for (int i = 0; i < b->count; ++i) {
+        if (!b->servos[i].StatusReturnLevel)
+            return rejected(b, DXL_ERR_UNSUPPORTED);
+        p[4 + i] = b->servos[i].ID;
+    }
+    uint8_t op = fast ? INSTRUCTION_FAST_SYNC_READ : INSTRUCTION_SYNC_READ;
+    return request(b->servos, b->count, DXL_BROADCAST_ID, op, p, 4 + b->count, 10, deadline);
+}
+
+DXL_Result DXL_ReadFeedbackUntil(DXL_Bus *b, DXL_FeedbackFrame *out, uint32_t deadline)
+{
+    if (!b || !b->servos || !out)
+        return rejected(b, DXL_ERR_INVALID_PARAM);
+    DXL_Result rc = read_feedback(b, b->fastSyncRead, deadline);
+    if (rc == DXL_OK)
+        *out = b->pendingFrame;
+    return rc;
+}
+
+DXL_Result DXL_ProbeFeedbackUntil(DXL_Bus *b, bool tryFast, uint32_t deadline)
+{
+    if (!b || !b->servos)
+        return DXL_ERR_INVALID_PARAM;
+    if (b->busy)
+        return DXL_ERR_BUSY;
+    if (b->recoveryRequired || b->uartError)
+        return DXL_ERR_RECOVERY;
+
+    b->fastSyncRead = false;
+    for (int i = 0; i < b->count; ++i)
+        b->servos[i].CurrentLimitKnown = false;
+    for (int i = 0; i < b->count; ++i) {
+        volatile ServoXM4340 *s = &b->servos[i];
+        DXL_Result rc = DXL_PingUntil(s, deadline);
+        if (rc != DXL_OK)
+            return rc;
+        if (s->ModelNumber != XM430_W350_MODEL && s->ModelNumber != XM430_W210_MODEL)
+            return rejected(b, DXL_ERR_UNSUPPORTED);
+        if (s->FirmwareVersion < XM430_FAST_MIN_FW)
+            tryFast = false;
+        rc = dxl_read(s, 1, StatusReturnLevel_ADDR_LB, 1, false, deadline);
+        if (rc != DXL_OK)
+            return rc;
+        s->StatusReturnLevel = s->Response.params[0];
+        if (s->StatusReturnLevel < 1 || s->StatusReturnLevel > 2)
+            return rejected(b, DXL_ERR_UNSUPPORTED);
+        /* Return Delay Time, Drive Mode, Operating Mode are adjacent (9..11). */
+        rc = dxl_read(s, 1, ReturnDelayTime_ADDR_LB, 3, false, deadline);
+        if (rc != DXL_OK)
+            return rc;
+        s->ReturnDelay = s->Response.params[0];
+        s->DriveMode = s->Response.params[1];
+        s->OperatingMode = s->Response.params[2];
+        rc = dxl_read(s, 1, CurrentLimit_ADDR_LB, 2, false, deadline);
+        if (rc != DXL_OK)
+            return rc;
+        uint16_t limit = (uint16_t)dxl_value(s->Response.params, 2);
+        if (limit > XM430_CURRENT_MAX)
+            return rejected(b, DXL_ERR_LIMIT);
+        s->CurrentLimit = limit;
+    }
+    /* A failed trial is a failed initialization. Never retry inside a cycle. */
+    DXL_Result rc = read_feedback(b, tryFast, deadline);
+    if (rc == DXL_OK) {
+        for (int i = 0; i < b->count; ++i)
+            b->servos[i].CurrentLimitKnown = true;
+        b->fastSyncRead = tryFast;
+    }
+    return rc;
 }

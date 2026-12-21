@@ -9,7 +9,7 @@ typedef struct {
     DMA_HandleTypeDef rx, tx;
     DMA_Stream_TypeDef rxStream, txStream;
     uint32_t now, rxCalls, txCalls, aborts;
-    uint16_t size, step, stopDelay;
+    uint16_t size, step, stopDelay, tcDelay;
     uint8_t reply[DXL_RX_CAPACITY];
     HAL_StatusTypeDef rxResult, txResult;
     bool loseTC, uartFault, lateByte, orderingFault;

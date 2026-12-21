@@ -59,4 +59,6 @@ DXL_Result dxl_frame(const uint8_t *raw, uint16_t available, uint16_t max_size,
                      uint16_t *wire_size);
 DXL_Result dxl_status(const uint8_t *raw, uint16_t available, DXL_Status *status,
                       uint16_t *wire_size);
+/* Fast Sync Read uses one unstuffed frame, including inter-device CRC bytes. */
+DXL_Result dxl_fast_frame(const uint8_t *raw, uint16_t available, uint8_t count, uint8_t width);
 #endif
