@@ -2,12 +2,11 @@
 #define DXL_PORT_STM32_H
 
 #include "dxl_bus.h"
-#include "dxl_protocol2.h"
 
-/* Internal port API. Collector sees a growing, read-only prefix of rx. */
-typedef DXL_Result (*DXL_Collector)(DXL_Bus *, uint16_t, void *);
-bool dxl_port_valid(const DXL_Bus *bus);
-DXL_Result dxl_transfer(DXL_Bus *bus, uint8_t id, uint8_t instruction,
-                        const uint8_t *params, uint16_t size,
-                        DXL_Collector collect, void *context, uint32_t deadline);
+void DXL_OnTxComplete(DXL_Bus *bus);
+void DXL_OnUartError(DXL_Bus *bus, uint32_t error);
+void DXL_OnRxStopped(DXL_Bus *bus);
+/* Caller must first ensure the wire is quiet and late replies have drained. */
+DXL_Result DXL_RecoverBus(DXL_Bus *bus, DXL_Time time);
+
 #endif

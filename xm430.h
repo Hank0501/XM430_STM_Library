@@ -101,7 +101,7 @@ DXL_Result XM430_ReadID(DXL_Device *device, uint8_t *out, DXL_Time time);
 DXL_Result XM430_WriteID(DXL_Device *device, uint8_t value, DXL_Time time);
 DXL_Result XM430_SyncReadID(DXL_Group *group, DXL_ReadMode mode, uint8_t *out, size_t capacity, DXL_Time time);
 
-/* BaudRate (bps，庫負責代碼對照) */
+/* BaudRate (bps) */
 DXL_Result XM430_ReadBaudRate(DXL_Device *device, uint32_t *out, DXL_Time time);
 DXL_Result XM430_WriteBaudRate(DXL_Device *device, uint32_t value, DXL_Time time);
 
@@ -120,7 +120,7 @@ DXL_Result XM430_ReadHardwareErrorStatus(DXL_Device *device, uint8_t *out, DXL_T
 /* PresentInputVoltage (V) */
 DXL_Result XM430_ReadPresentInputVoltage(DXL_Device *device, float *out, DXL_Time time);
 
-/* PresentTemperature (°C) */
+/* PresentTemperature (degrees C) */
 DXL_Result XM430_ReadPresentTemperature(DXL_Device *device, uint8_t *out, DXL_Time time);
 
 #endif

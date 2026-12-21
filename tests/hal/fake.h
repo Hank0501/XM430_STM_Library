@@ -1,6 +1,7 @@
 #ifndef TEST_FAKE_H
 #define TEST_FAKE_H
 #include "dxl_port_stm32.h"
+#include "dxl_internal.h"
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
 typedef struct {
     DXL_Bus bus;
