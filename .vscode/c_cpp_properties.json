@@ -1,0 +1,25 @@
+{
+    "configurations": [
+        {
+            "name": "Win32",
+            "includePath": [
+                "${workspaceFolder}/**"
+            ],
+            "defines": [
+                "_DEBUG",
+                "UNICODE",
+                "_UNICODE"
+            ],
+            "intelliSenseMode": "gcc-arm",
+            "compilerPath": "C:\\Program Files\\Arm\\GNU Toolchain mingw-w64-x86_64-arm-none-eabi\\bin\\arm-none-eabi-gcc.exe", // CSP Desktop
+            // "compilerPath": "c:\\Program Files\\Keil_v5\\ARM\\ARMCLANG\\bin\\armclang.exe",
+            "cStandard": "c11",
+            "cppStandard": "c++17"
+        }
+    ],
+
+    
+
+
+    "version": 4
+}
