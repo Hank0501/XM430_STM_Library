@@ -61,10 +61,10 @@ int main(void)
     fake_init();
     f.stopDelay = 5;
     CHECK(ping() == DXL_ERR_RX_TIMEOUT && f.bus.recoveryRequired);
-    CHECK(ping() == DXL_ERR_RECOVERY && DXL_RecoverBus(&f.bus) == DXL_ERR_BUSY);
+    CHECK(ping() == DXL_ERR_RECOVERY && DXL_RecoverBus(&f.bus, DXL_TimeoutMs(1)) == DXL_ERR_BUSY);
     while (f.stopDelay)
         fake_now();
-    CHECK(DXL_RecoverBus(&f.bus) == DXL_OK);
+    CHECK(DXL_RecoverBus(&f.bus, DXL_TimeoutMs(1)) == DXL_OK);
     fake_status(2, 0, NULL, 0);
     CHECK(ping() == DXL_OK);
     f.stopDelay = 300;

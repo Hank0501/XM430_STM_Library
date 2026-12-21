@@ -28,21 +28,6 @@ typedef struct {
     DXL_Device *members[DXL_MAX_DEVICES];
 } DXL_Group;
 
-#define SERVO_MAX_COUNT DXL_MAX_DEVICES
-#define SERVO_MAX_TX_BUFFER_SIZE DXL_TX_CAPACITY
-typedef struct {
-    uint8_t id;
-    int16_t rawCurrent;
-    int32_t rawVelocity, rawPosition;
-    float current_mA, velocity_rpm, position_deg;
-} DXL_AxisFeedback;
-
-typedef struct {
-    uint8_t count;
-    DXL_AxisFeedback axis[SERVO_MAX_COUNT];
-} DXL_FeedbackFrame;
-
-struct ServoXM4340;
 /* Persistent, zero-initialized DMA-accessible storage, one owner per UART.
  * Members are implementation state. Use the public operations to change them. */
 struct DXL_Bus {
@@ -52,14 +37,12 @@ struct DXL_Bus {
     DXL_GetTimeUsFunc nowUs;
     DXL_Device *devices[DXL_MAX_DEVICES];
     uint8_t deviceCount;
-    volatile struct ServoXM4340 *servos;
-    uint8_t count;
-    bool busy, recoveryRequired, fastSyncRead;
+    bool busy, recoveryRequired;
     volatile bool txPending, txComplete, stopping, rxStopped;
     volatile uint32_t uartError;
     DXL_Diag diag;
     DXL_Status staged[DXL_MAX_DEVICES];
-    DXL_FeedbackFrame pendingFrame;
+    uint8_t params[DXL_MAX_PARAMS];
     uint8_t tx[DXL_TX_CAPACITY];
     uint8_t rx[DXL_RX_CAPACITY];
 };
@@ -78,6 +61,7 @@ void DXL_OnTxComplete(DXL_Bus *bus);
 void DXL_OnUartError(DXL_Bus *bus, uint32_t error);
 void DXL_OnRxStopped(DXL_Bus *bus);
 /* Caller must first ensure the wire is quiet and late replies have drained. */
-DXL_Result DXL_RecoverBus(DXL_Bus *bus);
+DXL_Result DXL_RecoverBus(DXL_Bus *bus, DXL_Time time);
+DXL_Result DXL_GetLastDiag(const DXL_Bus *bus, DXL_Diag *snapshot);
 
 #endif

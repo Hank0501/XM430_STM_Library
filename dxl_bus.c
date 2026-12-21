@@ -119,3 +119,61 @@ DXL_Result DXL_GroupInit(DXL_Group *group, DXL_Device *const members[], size_t n
         *group = next;
     return rc;
 }
+
+DXL_Result DXL_GetLastDiag(const DXL_Bus *b, DXL_Diag *out)
+{
+    if (!b || !out)
+        return DXL_ERR_INVALID_PARAM;
+    *out = b->diag;
+    return DXL_OK;
+}
+
+DXL_Result dxl_begin_bus(DXL_Transaction *t, DXL_Bus *b, DXL_Time time)
+{
+    if (!b || !b->nowUs)
+        return DXL_ERR_INVALID_PARAM;
+    if (b->busy)
+        return DXL_ERR_BUSY;
+    if (b->recoveryRequired || b->uartError)
+        return DXL_ERR_RECOVERY;  /* preserve the initiating fault */
+    *t = (DXL_Transaction){.bus = b, .start = b->nowUs()};
+    b->diag = (DXL_Diag){.consecutiveFailures = b->diag.consecutiveFailures};
+    DXL_Result rc = dxl_deadline(t->start, time, &t->deadline);
+
+    b->diag.result = rc;
+    return rc;
+}
+
+DXL_Result dxl_begin(DXL_Transaction *t, const DXL_Group *g, DXL_Time time)
+{
+    DXL_Result rc = dxl_begin_bus(t, g ? g->bus : NULL, time);
+    if (rc != DXL_OK)
+        return rc;
+    t->group = g;
+    rc = dxl_validate_group(g);
+    return rc == DXL_OK ? rc : dxl_finish(t, rc);
+}
+
+DXL_Result dxl_finish(DXL_Transaction *t, DXL_Result rc)
+{
+    DXL_Bus *b = t->bus;
+    uint32_t now = b->nowUs();
+    if (rc == DXL_OK && b->uartError) {
+        b->recoveryRequired = true;
+        rc = DXL_ERR_UART;
+    }
+    if (rc == DXL_OK && DXL_DeadlineReached(now, t->deadline))
+        rc = DXL_ERR_DEADLINE;
+    if (t->groupRead) {
+        if (rc == DXL_OK)
+            b->diag.consecutiveFailures = 0;
+        else if (b->diag.consecutiveFailures != UINT32_MAX)
+            ++b->diag.consecutiveFailures;
+        if (b->diag.mode == DXL_FAST && rc != DXL_OK)
+            b->diag.receivedMask = 0;
+    }
+    b->diag.uartError |= b->uartError;
+    b->diag.elapsedUs = now - t->start;
+    b->diag.result = rc;
+    return rc;
+}

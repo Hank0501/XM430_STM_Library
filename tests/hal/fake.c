@@ -13,10 +13,9 @@ void fake_init(void)
     f.uart.Init.BaudRate = 4500000;
     f.uart.hdmarx = &f.rx;
     f.uart.hdmatx = &f.tx;
-    f.bus.uart = &f.uart;
-    f.bus.port = &f.gpio;
-    f.bus.pin = 1;
-    f.bus.nowUs = fake_now;
+    DXL_BusConfig cfg = {&f.uart, &f.gpio, 1, fake_now};
+    if (DXL_BusInit(&f.bus, &cfg) != DXL_OK)
+        f.orderingFault = true;
 }
 
 void fake_status(uint8_t id, uint8_t error, const uint8_t *data, uint8_t length)
@@ -94,7 +93,7 @@ HAL_StatusTypeDef HAL_UART_Transmit_DMA(UART_HandleTypeDef *u, const uint8_t *bu
     ++f.txCalls;
     if (f.txResult)
         return f.txResult;
-    if (!f.gpio.state || (buf[7] != 0x83 && !u->RxState && buf[7] != 3))
+    if (!f.gpio.state || (buf[7] != 0x83 && !u->RxState && buf[7] != 3 && buf[7] != 6))
         f.orderingFault = true;
     if (f.respond)
         f.respond(buf, n);

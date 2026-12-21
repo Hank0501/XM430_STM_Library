@@ -1,4 +1,5 @@
 #include "dxl_port_stm32.h"
+#include "dxl_internal.h"
 
 static bool valid_stream(const DMA_HandleTypeDef *dma, uint32_t direction)
 {
@@ -16,11 +17,6 @@ bool dxl_port_valid(const DXL_Bus *b)
            b->uart->Init.Parity == UART_PARITY_NONE && b->uart->Init.StopBits == UART_STOPBITS_1 &&
            valid_stream(b->uart->hdmarx, DMA_PERIPH_TO_MEMORY) &&
            valid_stream(b->uart->hdmatx, DMA_MEMORY_TO_PERIPH);
-}
-
-bool dxl_expired(uint32_t now, uint32_t deadline)
-{
-    return DXL_DeadlineReached(now, deadline);
 }
 
 static bool idle(const DMA_HandleTypeDef *dma)
@@ -59,14 +55,20 @@ void DXL_OnUartError(DXL_Bus *b, uint32_t error)
         b->uartError |= error ? error : HAL_UART_ERROR_DMA;
 }
 
-DXL_Result DXL_RecoverBus(DXL_Bus *b)
+DXL_Result DXL_RecoverBus(DXL_Bus *b, DXL_Time time)
 {
     if (!dxl_port_valid(b))
         return DXL_ERR_INVALID_PARAM;
+    uint32_t deadline;
+    DXL_Result rc = dxl_deadline(b->nowUs(), time, &deadline);
+    if (rc != DXL_OK)
+        return rc;
     if (b->busy || !ready(b))
         return DXL_ERR_BUSY;
     HAL_GPIO_WritePin(b->port, b->pin, GPIO_PIN_RESET);
     __HAL_UART_CLEAR_OREFLAG(b->uart);
+    if (DXL_DeadlineReached(b->nowUs(), deadline))
+        return DXL_ERR_DEADLINE;
     b->uartError = 0;
     b->recoveryRequired = false;
     return DXL_OK;
@@ -78,7 +80,7 @@ static DXL_Result wait_response(DXL_Bus *b, DXL_Collector collect,
     for (;;) {
         if (b->uartError || b->uart->ErrorCode)
             return DXL_ERR_UART;
-        if (dxl_expired(b->nowUs(), deadline))
+        if (DXL_DeadlineReached(b->nowUs(), deadline))
             return DXL_ERR_RX_TIMEOUT;
         uint32_t remaining = __HAL_DMA_GET_COUNTER(b->uart->hdmarx);
         if (remaining > DXL_RX_CAPACITY - b->diag.rxBytes)
@@ -108,7 +110,7 @@ static DXL_Result stop_rx(DXL_Bus *b, uint32_t deadline)
         return DXL_ERR_DMA_STOP;
     }
     while (!b->rxStopped || !ready(b)) {
-        if (dxl_expired(b->nowUs(), deadline))
+        if (DXL_DeadlineReached(b->nowUs(), deadline))
             return DXL_ERR_DMA_STOP;
     }
     if (b->uartError || b->uart->ErrorCode)
@@ -140,7 +142,7 @@ static DXL_Result exchange(DXL_Bus *b, DXL_Collector collect, void *context,
     uint32_t now = b->nowUs();
     if (b->uartError || (collect && b->uart->ErrorCode)) {
         rc = DXL_ERR_UART;
-    } else if (dxl_expired(now, deadline) || deadline - now <= wireUs) {
+    } else if (DXL_DeadlineReached(now, deadline) || deadline - now <= wireUs) {
         rc = DXL_ERR_DEADLINE;
     } else {
         HAL_GPIO_WritePin(b->port, b->pin, GPIO_PIN_SET);
@@ -156,7 +158,7 @@ static DXL_Result exchange(DXL_Bus *b, DXL_Collector collect, void *context,
                     rc = DXL_ERR_UART;
                     break;
                 }
-                if (dxl_expired(b->nowUs(), deadline)) {
+                if (DXL_DeadlineReached(b->nowUs(), deadline)) {
                     rc = DXL_ERR_TX_TIMEOUT;
                     break;
                 }
@@ -202,7 +204,7 @@ DXL_Result dxl_transfer(DXL_Bus *b, uint8_t id, uint8_t instruction,
     b->diag.txUs = 0;
     DXL_Result rc = dxl_encode(b->tx, sizeof b->tx, &b->diag.txBytes,
                                id, instruction, params, size);
-    if (rc == DXL_OK && dxl_expired(start, deadline))
+    if (rc == DXL_OK && DXL_DeadlineReached(start, deadline))
         rc = DXL_ERR_DEADLINE;
     if (rc == DXL_OK) {
         rc = exchange(b, collect, context, start, deadline);
@@ -217,7 +219,7 @@ DXL_Result dxl_transfer(DXL_Bus *b, uint8_t id, uint8_t instruction,
         rc = DXL_ERR_UART;
         b->recoveryRequired = true;
     }
-    if (rc == DXL_OK && dxl_expired(end, deadline))
+    if (rc == DXL_OK && DXL_DeadlineReached(end, deadline))
         rc = DXL_ERR_DEADLINE;
     b->diag.elapsedUs = end - start;
     b->diag.result = rc;
