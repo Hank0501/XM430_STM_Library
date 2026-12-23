@@ -61,6 +61,7 @@ int main(void)
     fake_init();
     f.stopDelay = 5;
     CHECK(ping() == DXL_ERR_RX_TIMEOUT && f.bus.recoveryRequired);
+    CHECK(f.bus.diag.rxStopResult == DXL_ERR_DMA_STOP);
     CHECK(ping() == DXL_ERR_RECOVERY && DXL_RecoverBus(&f.bus, DXL_TimeoutMs(1)) == DXL_ERR_BUSY);
     while (f.stopDelay)
         fake_now();

@@ -186,6 +186,8 @@ DXL_Result WritePairVelocity(float rpm11, float rpm7)
 
 先檢查回傳值，再以 `DXL_GetLastDiag(&bus, &diag)` 複製最近一筆交易。`expectedMask`、`receivedMask` 與 `deviceError[i]` 依群組順序編號，單顆用第 0 格。Standard 失敗可能保留先前通過的遮罩，Fast 整包失敗時接收遮罩歸零。兩種模式失敗都保留原輸出。`txBytes`、`rxBytes`、`txUs` 與 `elapsedUs` 可協助查明逾時位置。
 
+進入 RX 停收的交易另可查 `DXL_Diag.rxStopResult`。若解析已先回報 CRC 等錯誤，`result` 仍保留原始原因，停收逾時或尾端多出資料會記在 `rxStopResult`。未執行停收時此欄位預設為零，不能單獨證明通訊線可用。診斷結構已擴充，應用程式與庫須一併重建。
+
 `DXL_GetBusState` 提供即時狀態。需要復原時，先保存診斷，等 UART、DMA 停止，確認線上已無延遲回覆，再呼叫 `DXL_RecoverBus(&bus, DXL_TimeoutMs(10))`。復原只處理通訊狀態，不會重送命令。是否繼續控制由應用決定。
 
 ## 容量與離線測試

@@ -178,6 +178,7 @@ static DXL_Result exchange(DXL_Bus *b, DXL_Collector collect, void *context,
     }
     if (collect) {
         DXL_Result stop = stop_rx(b, deadline);
+        b->diag.rxStopResult = stop;
         if (rc == DXL_OK)
             rc = stop;
     }
@@ -200,6 +201,7 @@ DXL_Result dxl_transfer(DXL_Bus *b, uint8_t id, uint8_t instruction,
     b->busy = true;
     uint32_t start = b->nowUs();
     b->txComplete = false;
+    b->diag.rxStopResult = DXL_OK;
     b->diag.txBytes = b->diag.rxBytes = 0;
     b->diag.txUs = 0;
     DXL_Result rc = dxl_encode(b->tx, sizeof b->tx, &b->diag.txBytes,

@@ -80,6 +80,8 @@ typedef struct {
     uint32_t uartError, elapsedUs, txUs;
     uint16_t txBytes, rxBytes, minRxBytes;
     uint32_t consecutiveFailures;
+    /* Preserve the receive cleanup outcome even if parsing failed first. */
+    DXL_Result rxStopResult;
 } DXL_Diag;
 
 #endif
